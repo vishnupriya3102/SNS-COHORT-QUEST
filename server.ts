@@ -33,12 +33,10 @@ if (fs.existsSync(configPath)) {
     console.error('Failed to parse firebase-applet-config.json:', err);
   }
 }
-const serviceAccount = JSON.parse(
-  fs.readFileSync(
-    path.resolve(__dirname, 'serviceAccountKey.json'),
-    'utf-8'
-  )
-);
+const serviceAccountPath = path.resolve(__dirname, 'serviceAccountKey.json');
+const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT
+  ? JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
+  : JSON.parse(fs.readFileSync(serviceAccountPath, 'utf-8'));
 
 const adminApp = getApps().length
   ? getApps()[0]
@@ -2054,7 +2052,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+export { app };
+
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
