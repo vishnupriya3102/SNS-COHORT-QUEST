@@ -1,0 +1,341 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Helper Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Bootstrapped Admin email checked strictly with email_verified == true
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'nuya4807@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isMentor() {
+      return isSignedIn() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'mentor' &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true)
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAuthorizedStudentProfile(uid, profile) {
+      return profile.uid == uid && profile.role == 'student' && profile.active == true &&
+        (!('passwordChangeRequired' in profile) || profile.passwordChangeRequired == false) &&
+        (!('passwordChangeRequired' in request.auth.token) || request.auth.token.passwordChangeRequired == false) &&
+        (!('studentRegisterNumber' in request.auth.token) || request.auth.token.studentRegisterNumber == profile.registerNumber) &&
+        profile.registerNumber is string && profile.registerNumber.size() >= 1 &&
+        profile.registerNumber.size() <= 40 && isValidId(profile.registerNumber) &&
+        exists(/databases/$(database)/documents/studentRoster/$(profile.registerNumber)) &&
+        get(/databases/$(database)/documents/studentRoster/$(profile.registerNumber)).data.active == true &&
+        get(/databases/$(database)/documents/studentRoster/$(profile.registerNumber)).data.registerNumber == profile.registerNumber &&
+        get(/databases/$(database)/documents/studentRoster/$(profile.registerNumber)).data.studentName == profile.name &&
+        get(/databases/$(database)/documents/studentRoster/$(profile.registerNumber)).data.linkedUid == uid;
+    }
+
+    function isAuthorizedStudent() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        isAuthorizedStudentProfile(
+          request.auth.uid,
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+        );
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.role in ['admin', 'mentor', 'student'] &&
+        data.active is bool &&
+        (!('registerNumber' in data) || (data.registerNumber is string && data.registerNumber.size() <= 40)) &&
+        (!('batchId' in data) || (data.batchId is string && data.batchId.size() <= 128)) &&
+        (!('mentorId' in data) || (data.mentorId is string && data.mentorId.size() <= 128)) &&
+        (!('mascaType' in data) || data.mascaType in ['Maverick', 'Achiever', 'Socializer', 'Competitor', 'Adventurer', 'Unassigned']);
+    }
+
+    function isValidRoster(data) {
+      return data.registerNumber is string && data.registerNumber.size() >= 1 && data.registerNumber.size() <= 40 &&
+        data.registerNumber.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 128 &&
+        data.batchName is string && data.batchName.size() >= 1 && data.batchName.size() <= 100 &&
+        data.mascaType in ['Maverick', 'Achiever', 'Socializer', 'Competitor', 'Adventurer'] &&
+        data.mentorId is string && data.mentorId.size() >= 1 && data.mentorId.size() <= 128 &&
+        data.active is bool &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+        (!('mentorName' in data) || (data.mentorName is string && data.mentorName.size() <= 120)) &&
+        (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128));
+    }
+
+    function isValidBatch(data) {
+      return data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 128 &&
+        data.batchName is string && data.batchName.size() >= 1 && data.batchName.size() <= 100 &&
+        data.mentorId is string && data.mentorId.size() >= 1 && data.mentorId.size() <= 128 &&
+        data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 10000;
+    }
+
+    function isValidWorksheet(data) {
+      return data.worksheetId is string && data.worksheetId.size() >= 1 && data.worksheetId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160 &&
+        data.questionCount is int && data.questionCount >= 1 && data.questionCount <= 20 &&
+        data.difficulty in ['Beginner', 'Intermediate', 'Advanced'] &&
+        data.published is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        (!('assignedBatchIds' in data) || (data.assignedBatchIds is list && data.assignedBatchIds.size() <= 50)) &&
+        (!('assignedStudentIds' in data) || (data.assignedStudentIds is list && data.assignedStudentIds.size() <= 500));
+    }
+
+    function isValidWorksheetVersion(data) {
+      return data.versionId is string && data.versionId.size() >= 1 && data.versionId.size() <= 160 &&
+        data.worksheetId is string && data.worksheetId.size() >= 1 && data.worksheetId.size() <= 128 &&
+        data.mascaType in ['Maverick', 'Achiever', 'Socializer', 'Competitor', 'Adventurer'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 20 &&
+        data.sealedEnvelope is string && data.sealedEnvelope.size() >= 1 && data.sealedEnvelope.size() <= 128000;
+    }
+
+    function isValidWorksheetKey(data) {
+      return data.versionId is string && data.versionId.size() >= 1 && data.versionId.size() <= 160 &&
+        data.worksheetId is string && data.worksheetId.size() >= 1 && data.worksheetId.size() <= 128 &&
+        data.mascaType in ['Maverick', 'Achiever', 'Socializer', 'Competitor', 'Adventurer'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.answerKey is map &&
+        data.explanations is map;
+    }
+
+    function isValidSubmission(data) {
+      return data.submissionId is string && data.submissionId.size() >= 1 && data.submissionId.size() <= 200 &&
+        data.worksheetId is string && data.worksheetId.size() >= 1 && data.worksheetId.size() <= 128 &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        data.status in ['In Progress', 'Completed', 'Evaluated'] &&
+        data.answers is map &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 1000)) &&
+        (!('totalMarks' in data) || (data.totalMarks is number && data.totalMarks >= 0 && data.totalMarks <= 1000)) &&
+        (!('correctCount' in data) || (data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 20)) &&
+        (!('totalQuestions' in data) || (data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 20)) &&
+        (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100)) &&
+        (!('pointsEarned' in data) || (data.pointsEarned is number && data.pointsEarned >= 0 && data.pointsEarned <= 1000));
+    }
+
+    function isValidLeaderboard(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        data.studentName is string && data.studentName.size() <= 120 &&
+        data.registerNumber is string && data.registerNumber.size() <= 40 &&
+        data.batchId is string && data.batchId.size() <= 128 &&
+        data.mascaType in ['Maverick', 'Achiever', 'Socializer', 'Competitor', 'Adventurer', 'Unassigned'] &&
+        data.totalPoints is number && data.totalPoints >= 0 &&
+        data.worksheetsCompleted is int && data.worksheetsCompleted >= 0 &&
+        data.averageAccuracy is number && data.averageAccuracy >= 0 && data.averageAccuracy <= 100 &&
+        data.streak is int && data.streak >= 0;
+    }
+
+    function isValidConceptProgress(data) {
+      return data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+        data.conceptId is string && data.conceptId.size() >= 1 && data.conceptId.size() <= 120 &&
+        data.attempts is int && data.attempts >= 0 &&
+        data.correctAnswers is int && data.correctAnswers >= 0 &&
+        data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 100 &&
+        data.masteryLevel in ['Emerging', 'Developing', 'Proficient', 'Mastered'];
+    }
+
+    // ---- Admins ----
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false; // Managed via console or admin bootstrap
+    }
+
+    // ---- Users (PII Protected) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isAdmin() ||
+        (isOwner(userId) && (existing().role != 'student' || isAuthorizedStudentProfile(userId, existing()))) ||
+        (isMentor() && existing().mentorId == request.auth.uid));
+      allow list: if isAdmin() || (isMentor() && existing().mentorId == request.auth.uid);
+      // Student profiles are created only by the trusted roster-claim callable.
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid && isAdmin() && incoming().role in ['admin', 'mentor'];
+      allow update: if isValidId(userId) && isValidUser(incoming()) && incoming().uid == existing().uid && (
+        isAdmin() ||
+        (isOwner(userId) && existing().role == 'student' && isAuthorizedStudentProfile(userId, existing()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name']) &&
+          incoming().name == get(/databases/$(database)/documents/studentRoster/$(existing().registerNumber)).data.studentName) ||
+        (isMentor() && existing().role == 'student' && incoming().role == 'student' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'batchId', 'mascaType', 'active', 'mentorId', 'registerNumber']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ---- Student Roster (Mentor Managed Allocation) ----
+    match /studentRoster/{regNum} {
+      allow get: if isValidId(regNum) && (isAdmin() ||
+        (isMentor() && existing().mentorId == request.auth.uid) ||
+        (isAuthorizedStudent() && existing().linkedUid == request.auth.uid));
+      allow list: if isAdmin() || (isMentor() && existing().mentorId == request.auth.uid);
+      allow create: if isValidId(regNum) && isMentor() && isValidRoster(incoming()) &&
+        (isAdmin() || incoming().mentorId == request.auth.uid);
+      allow update: if isValidId(regNum) && isValidRoster(incoming()) &&
+        (isAdmin() || (isMentor() && existing().mentorId == request.auth.uid));
+      allow delete: if isValidId(regNum) && (isAdmin() || (isMentor() && existing().mentorId == request.auth.uid));
+    }
+
+    // ---- Batches ----
+    match /batches/{batchId} {
+      allow get: if isValidId(batchId) && (isAdmin() || (isMentor() && existing().mentorId == request.auth.uid));
+      allow list: if isAdmin() || (isMentor() && existing().mentorId == request.auth.uid);
+      allow create: if isValidId(batchId) && isMentor() && isValidBatch(incoming()) &&
+        (isAdmin() || incoming().mentorId == request.auth.uid);
+      allow update: if isValidId(batchId) && isMentor() && isValidBatch(incoming()) &&
+        (isAdmin() || existing().mentorId == request.auth.uid);
+      allow delete: if isValidId(batchId) && (isAdmin() || (isMentor() && existing().mentorId == request.auth.uid));
+    }
+
+    // ---- Worksheets ----
+    match /worksheets/{worksheetId} {
+      allow get: if isValidId(worksheetId) && isSignedIn() && (
+        isAdmin() ||
+        (isMentor() && existing().createdBy == request.auth.uid) ||
+        (isAuthorizedStudent() && existing().published == true)
+      );
+      allow list: if isAdmin() ||
+        (isMentor() && existing().createdBy == request.auth.uid) ||
+        (isAuthorizedStudent() && existing().published == true);
+      allow create: if isValidId(worksheetId) && isMentor() && isValidWorksheet(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(worksheetId) && isMentor() && isValidWorksheet(incoming()) &&
+        (isAdmin() || existing().createdBy == request.auth.uid) &&
+        incoming().createdBy == existing().createdBy;
+      allow delete: if isValidId(worksheetId) && (isAdmin() || (isMentor() && existing().createdBy == request.auth.uid));
+    }
+
+    // ---- Worksheet Versions (Student-Safe Questions Only) ----
+    match /worksheetVersions/{versionId} {
+      allow get: if isValidId(versionId) && (isAdmin() ||
+        (isMentor() && existing().createdBy == request.auth.uid) ||
+        (isAuthorizedStudent() &&
+          existing().mascaType == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.mascaType &&
+          exists(/databases/$(database)/documents/worksheets/$(existing().worksheetId)) &&
+          get(/databases/$(database)/documents/worksheets/$(existing().worksheetId)).data.published == true));
+      allow list: if isAdmin() || (isMentor() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(versionId) && isMentor() && isValidWorksheetVersion(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(versionId) && isMentor() && isValidWorksheetVersion(incoming()) &&
+        (isAdmin() || existing().createdBy == request.auth.uid);
+      allow delete: if isValidId(versionId) && (isAdmin() || (isMentor() && existing().createdBy == request.auth.uid));
+    }
+
+    // ---- Worksheet Answer Keys (Strictly Mentor/Admin ONLY) ----
+    match /worksheetKeys/{versionId} {
+      allow get: if isValidId(versionId) && (isAdmin() || (isMentor() && existing().createdBy == request.auth.uid));
+      allow list: if isAdmin() || (isMentor() && existing().createdBy == request.auth.uid);
+      allow create: if isValidId(versionId) && isMentor() && isValidWorksheetKey(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(versionId) && isMentor() && isValidWorksheetKey(incoming()) &&
+        (isAdmin() || existing().createdBy == request.auth.uid);
+      allow delete: if isValidId(versionId) && (isAdmin() || (isMentor() && existing().createdBy == request.auth.uid));
+    }
+
+    // ---- Submissions ----
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && isSignedIn() && (
+        isAdmin() ||
+        (isAuthorizedStudent() && existing().studentId == request.auth.uid) ||
+        (isMentor() && existing().mentorId == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isAuthorizedStudent() && existing().studentId == request.auth.uid) ||
+        (isMentor() && existing().mentorId == request.auth.uid);
+      allow create: if isValidId(submissionId) && isAuthorizedStudent() && isValidSubmission(incoming()) &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'In Progress';
+      allow update: if isValidId(submissionId) && isSignedIn() && isValidSubmission(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().worksheetId == existing().worksheetId && (
+          isAdmin() ||
+          // Draft autosave while In Progress
+          (isAuthorizedStudent() && existing().studentId == request.auth.uid &&
+           existing().status == 'In Progress' &&
+           incoming().status == 'In Progress' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['answers'])) ||
+          // One-time final submission transition (In Progress -> Evaluated) with evaluator receipt
+          (isAuthorizedStudent() && existing().studentId == request.auth.uid &&
+           existing().status == 'In Progress' &&
+           incoming().status == 'Evaluated' &&
+           incoming().receiptSignature is string && incoming().receiptSignature.size() >= 16 &&
+           incoming().totalMarks is number && incoming().totalMarks > 0 &&
+           incoming().correctCount is int && incoming().totalQuestions is int &&
+           incoming().accuracy is number && incoming().pointsEarned is number &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'answers', 'score', 'totalMarks', 'correctCount', 'totalQuestions', 'pointsEarned',
+             'bonusBreakdown', 'accuracy', 'questionResults', 'receiptSignature', 'autoSubmitted',
+             'autoSubmittedReason', 'status', 'submittedAt', 'evaluatedAt'
+           ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // ---- Leaderboard (Public Cohort Standing, No Email/PII) ----
+    match /leaderboard/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (
+        isAdmin() || isMentor() || (isAuthorizedStudent() && isOwner(studentId) && (resource == null || existing().studentId == request.auth.uid))
+      );
+      allow list: if isAdmin() || isMentor();
+      allow create: if isValidId(studentId) && isValidLeaderboard(incoming()) && (isAdmin() || isMentor() ||
+        (isAuthorizedStudent() && isOwner(studentId) && incoming().studentId == request.auth.uid));
+      allow update: if isValidId(studentId) && isValidLeaderboard(incoming()) && (isAdmin() || isMentor() ||
+        (isAuthorizedStudent() && isOwner(studentId) && incoming().studentId == existing().studentId &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'totalPoints', 'dailyPoints', 'weeklyPoints', 'worksheetsCompleted',
+           'averageAccuracy', 'currentRank', 'streak', 'lastSubmittedAt'
+         ])));
+      allow delete: if isAdmin();
+    }
+
+    // ---- Concept Progress ----
+    match /conceptProgress/{progressId} {
+      allow get: if isValidId(progressId) && isSignedIn() && (
+        isAdmin() || isMentor() || (isAuthorizedStudent() && existing().studentId == request.auth.uid)
+      );
+      allow list: if isAdmin() || isMentor() || (isAuthorizedStudent() && existing().studentId == request.auth.uid);
+      allow create: if isValidId(progressId) && isAuthorizedStudent() && isValidConceptProgress(incoming()) &&
+        incoming().studentId == request.auth.uid;
+      allow update: if isValidId(progressId) && isSignedIn() && isValidConceptProgress(incoming()) &&
+        (isAdmin() || (isAuthorizedStudent() && existing().studentId == request.auth.uid));
+      allow delete: if isAdmin();
+    }
+  }
+}

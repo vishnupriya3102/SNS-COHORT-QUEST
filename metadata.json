@@ -1,0 +1,6 @@
+{
+  "name": "SNS Cohort Quest",
+  "description": "AI-powered adaptive cohort learning, MASCA worksheet generation, system design concept mapping, and gamified progress platform for mentors and students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GROQ_API"]
+}

@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-quest-indigo: #4F46E5;
+  --color-quest-purple: #6D28D9;
+  --color-quest-blue: #2563EB;
+  --color-quest-teal: #0D9488;
+}
+
+@layer base {
+  body {
+    min-width: 320px;
+    background: #f6f8fc;
+    color: #172033;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #4F46E5;
+  }
+
+  button:not(:disabled) {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background: #dfe5ff;
+    color: #172554;
+  }
+}
+
+@layer utilities {
+  .portal-enter {
+    animation: portal-enter 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+
+  .portal-card {
+    border: 1px solid #e6eaf2;
+    border-radius: 1.1rem;
+    background: #fff;
+    box-shadow: 0 8px 26px rgb(22 34 66 / 4%);
+    transition: box-shadow 180ms ease, transform 180ms ease, border-color 180ms ease;
+  }
+
+  .portal-card:hover {
+    border-color: #d8deeb;
+    box-shadow: 0 14px 32px rgb(22 34 66 / 7%);
+  }
+}
+
+@keyframes portal-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

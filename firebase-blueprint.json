@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated user profile (mentor, student, or admin) with role and allocation metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "registerNumber": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["admin", "mentor", "student"] },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "mentorId": { "type": "string", "maxLength": 128 },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer", "Unassigned"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "active", "createdAt"]
+    },
+    "StudentRoster": {
+      "title": "StudentRoster",
+      "description": "Mentor-allocated student record indexed by register number before or after account linking.",
+      "type": "object",
+      "properties": {
+        "registerNumber": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer"] },
+        "mentorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mentorName": { "type": "string", "maxLength": 120 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["registerNumber", "studentName", "batchId", "batchName", "mascaType", "mentorId", "active", "createdAt"]
+    },
+    "Batch": {
+      "title": "Batch",
+      "description": "Student cohort batch managed by a mentor.",
+      "type": "object",
+      "properties": {
+        "batchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "mentorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "mentorName": { "type": "string", "maxLength": 120 },
+        "studentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["batchId", "batchName", "mentorId", "studentCount", "createdAt"]
+    },
+    "Worksheet": {
+      "title": "Worksheet",
+      "description": "Daily learning worksheet metadata and concept mapping.",
+      "type": "object",
+      "properties": {
+        "worksheetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 32 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "learningObjectives": { "type": "string", "maxLength": 2000 },
+        "playbook": { "type": "string", "maxLength": 2000 },
+        "problemStatement": { "type": "string", "maxLength": 4000 },
+        "systemDesignConcepts": { "type": "array" },
+        "mappedConcepts": { "type": "array" },
+        "questionCount": { "type": "integer" },
+        "questionTypes": { "type": "array" },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "assignedBatchIds": { "type": "array" },
+        "assignedStudentIds": { "type": "array" },
+        "published": { "type": "boolean" },
+        "deadline": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["worksheetId", "title", "subject", "topic", "questionCount", "difficulty", "published", "createdBy", "createdAt"]
+    },
+    "WorksheetVersion": {
+      "title": "WorksheetVersion",
+      "description": "Student-safe MASCA-adapted worksheet version (questions only, opaque sealed envelope for server evaluation).",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "worksheetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "questions": { "type": "array" },
+        "sealedEnvelope": { "type": "string", "maxLength": 64000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "worksheetId", "mascaType", "createdBy", "questions", "sealedEnvelope", "createdAt"]
+    },
+    "WorksheetKey": {
+      "title": "WorksheetKey",
+      "description": "Mentor-only private answer keys and explanations isolated from student reads.",
+      "type": "object",
+      "properties": {
+        "versionId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "worksheetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "answerKey": { "type": "object" },
+        "explanations": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["versionId", "worksheetId", "mascaType", "createdBy", "answerKey", "explanations", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student worksheet attempt, draft answers, and evaluated scoring results.",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "worksheetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "worksheetTitle": { "type": "string", "maxLength": 160 },
+        "versionId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "registerNumber": { "type": "string", "maxLength": 40 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "mentorId": { "type": "string", "maxLength": 128 },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer"] },
+        "answers": { "type": "object" },
+        "score": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "pointsEarned": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "questionResults": { "type": "array" },
+        "status": { "type": "string", "enum": ["In Progress", "Completed", "Evaluated"] },
+        "startedAt": { "type": "string", "maxLength": 64 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "evaluatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["submissionId", "worksheetId", "studentId", "status", "answers", "startedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public cohort leaderboard projection (no email/PII).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "registerNumber": { "type": "string", "maxLength": 40 },
+        "batchId": { "type": "string", "maxLength": 128 },
+        "batchName": { "type": "string", "maxLength": 100 },
+        "mentorId": { "type": "string", "maxLength": 128 },
+        "mascaType": { "type": "string", "enum": ["Maverick", "Achiever", "Socializer", "Competitor", "Adventurer"] },
+        "totalPoints": { "type": "number" },
+        "worksheetsCompleted": { "type": "integer" },
+        "averageAccuracy": { "type": "number" },
+        "currentRank": { "type": "integer" },
+        "streak": { "type": "integer" },
+        "lastSubmittedAt": { "type": "string", "maxLength": 64 },
+        "weeklyPoints": { "type": "number" },
+        "dailyPoints": { "type": "number" }
+      },
+      "required": ["studentId", "studentName", "registerNumber", "batchId", "mascaType", "totalPoints", "worksheetsCompleted", "averageAccuracy", "streak"]
+    },
+    "ConceptProgress": {
+      "title": "ConceptProgress",
+      "description": "Per-student mastery tracker for each System Design concept.",
+      "type": "object",
+      "properties": {
+        "progressId": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conceptId": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "attempts": { "type": "integer" },
+        "correctAnswers": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "masteryLevel": { "type": "string", "enum": ["Emerging", "Developing", "Proficient", "Mastered"] }
+      },
+      "required": ["studentId", "conceptId", "attempts", "correctAnswers", "accuracy", "masteryLevel"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated user profile documents with RBAC fields."
+    },
+    "/studentRoster/{registerNumber}": {
+      "schema": { "$ref": "#/entities/StudentRoster" },
+      "description": "Mentor-allocated student directory keyed by register number."
+    },
+    "/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "Cohort batches managed by mentors."
+    },
+    "/worksheets/{worksheetId}": {
+      "schema": { "$ref": "#/entities/Worksheet" },
+      "description": "Daily worksheet specifications and concept mappings."
+    },
+    "/worksheetVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/WorksheetVersion" },
+      "description": "Student-safe MASCA worksheet questions with opaque encrypted answer envelope."
+    },
+    "/worksheetKeys/{versionId}": {
+      "schema": { "$ref": "#/entities/WorksheetKey" },
+      "description": "Private answer keys and explanations accessible only to mentors and admins."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Draft and evaluated student worksheet submissions."
+    },
+    "/leaderboard/{studentId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Gamified leaderboard entries containing no private PII."
+    },
+    "/conceptProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/ConceptProgress" },
+      "description": "Student concept-level mastery progress records."
+    }
+  }
+}
